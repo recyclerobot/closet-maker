@@ -1,0 +1,38 @@
+#!/usr/bin/env sh
+# .husky/pre-commit
+# 1. Backs up docs/CNAME (if present) so a build never destroys it.
+# 2. Builds the production site into docs/.
+# 3. Restores CNAME.
+# 4. Stages docs/ so the build artefacts are included in the commit.
+
+set -e
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+CNAME_BACKUP=""
+if [ -f docs/CNAME ]; then
+  CNAME_BACKUP="$(mktemp)"
+  cp docs/CNAME "$CNAME_BACKUP"
+  echo "[pre-commit] Backed up docs/CNAME"
+fi
+
+echo "[pre-commit] Building static site to docs/ ..."
+# Vite empties the output dir by default; we use --emptyOutDir=false in the
+# build:docs script and clear ourselves while preserving CNAME.
+if [ -d docs ]; then
+  find docs -mindepth 1 ! -name CNAME -exec rm -rf {} +
+fi
+npm run build:docs --silent
+
+if [ -n "$CNAME_BACKUP" ]; then
+  cp "$CNAME_BACKUP" docs/CNAME
+  rm -f "$CNAME_BACKUP"
+  echo "[pre-commit] Restored docs/CNAME"
+fi
+
+# Add a .nojekyll so GitHub Pages serves files starting with _
+touch docs/.nojekyll
+
+git add docs
+echo "[pre-commit] docs/ rebuilt and staged."
